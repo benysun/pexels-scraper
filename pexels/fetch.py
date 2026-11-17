@@ -52,6 +52,7 @@ import config
 import egress
 from scraper_errors import BadRequest, Blocked, NotFound, UpstreamError
 from pexels.refs import API_LOCALE_DEFAULT, SITE
+from scraper_utils import retry, sessions
 
 IMPERSONATE = "chrome"
 TIMEOUT = 30
@@ -104,28 +105,13 @@ def _session():
 def _drop_session():
     """Close the thread's session so a poisoned connection (or a refused
     exit) dies and the next call opens a fresh one."""
-    sess = getattr(_local, "session", None)
-    _local.session = None
-    if sess is not None:
-        try:
-            sess.close()
-        except Exception:
-            pass
+    sessions.drop(_local)
 
 
 def _retrying(fn):
     """Run fn() under the shared retry policy (PexelsUpstreamError only;
     NotFound / BadRequest surface immediately)."""
-    last = None
-    for attempt in range(1, config.MAX_RETRIES + 1):
-        try:
-            return fn()
-        except PexelsUpstreamError as e:
-            last = e
-            _drop_session()
-            if attempt < config.MAX_RETRIES:
-                time.sleep(config.RETRY_BACKOFF * attempt)
-    raise last
+    return retry.run(fn, config, PexelsUpstreamError, lambda: _drop_session())
 
 
 def _error_messages(resp):
