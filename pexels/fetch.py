@@ -111,7 +111,7 @@ def _drop_session():
 def _retrying(fn):
     """Run fn() under the shared retry policy (PexelsUpstreamError only;
     NotFound / BadRequest surface immediately)."""
-    return retry.run(fn, config, PexelsUpstreamError, lambda: _drop_session())
+    return retry.run(fn, config, PexelsUpstreamError, lambda e: _drop_session())
 
 
 def _error_messages(resp):
